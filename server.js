@@ -1,15 +1,64 @@
+require("dotenv").config();
+
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
+const OpenAI = require("openai");
 
 const root = __dirname;
 const port = Number(process.env.PORT || 8787);
 const provider = process.env.AI_PROVIDER || "lmstudio";
 const lmstudioBaseUrl = (process.env.LMSTUDIO_BASE_URL || "http://127.0.0.1:1234/v1").replace(/\/chat\/completions\/?$/, "").replace(/\/$/, "");
 const lmstudioModel = process.env.LMSTUDIO_MODEL || "";
-const openaiModel = process.env.OPENAI_MODEL || "gpt-5.5";
+const openaiModel = process.env.OPENAI_MODEL || "gpt-5-mini";
 const mapProvider = process.env.MAP_PROVIDER || "google-embed";
 const googleMapsApiKey = process.env.GOOGLE_MAPS_API_KEY || "";
+const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+const triplyResponseFormat = {
+  type: "json_schema",
+  name: "triply_planner_response",
+  strict: true,
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      reply: { type: "string" },
+      options: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            name: { type: "string" },
+            emoji: { type: "string" },
+            type: { type: "string", enum: ["spot", "food", "hotel", "flight"] },
+            time: { type: "string" },
+            sub: { type: "string" },
+          },
+          required: ["name", "emoji", "type", "time", "sub"],
+        },
+      },
+      scheduleItem: {
+        anyOf: [
+          { type: "null" },
+          {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              name: { type: "string" },
+              emoji: { type: "string" },
+              type: { type: "string", enum: ["spot", "food", "hotel", "flight"] },
+              time: { type: "string" },
+              sub: { type: "string" },
+            },
+            required: ["name", "emoji", "type", "time", "sub"],
+          },
+        ],
+      },
+    },
+    required: ["reply", "options", "scheduleItem"],
+  },
+};
 
 const mime = {
   ".html": "text/html; charset=utf-8",
@@ -196,34 +245,22 @@ async function handleLmStudio(body) {
 
 async function handleOpenAI(body) {
   if (!process.env.OPENAI_API_KEY) {
-    throw new Error("OPENAI_API_KEY가 설정되지 않았습니다.");
+    throw new Error("OPENAI_API_KEY가 설정되지 않았습니다. 프로젝트 폴더의 .env 파일에 키를 넣어주세요.");
   }
 
-  const upstream = await fetch("https://api.openai.com/v1/responses", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-    },
-    body: JSON.stringify({
-      model: openaiModel,
-      input: [
-        { role: "developer", content: buildTriplySystemPrompt(body) },
-        { role: "user", content: body.message || "" },
-      ],
-      text: { format: { type: "json_object" } },
-    }),
+  const response = await openai.responses.create({
+    model: openaiModel,
+    input: [
+      { role: "developer", content: buildTriplySystemPrompt(body) },
+      { role: "user", content: body.message || "" },
+    ],
+      text: { format: triplyResponseFormat },
   });
 
-  const data = await upstream.json();
-  if (!upstream.ok) {
-    throw new Error(data.error?.message || "OpenAI API 요청에 실패했습니다.");
-  }
-
   try {
-    return normalizeAiResult(JSON.parse(extractOpenAIOutputText(data)));
+    return normalizeAiResult(JSON.parse(response.output_text || "{}"));
   } catch {
-    return { reply: extractOpenAIOutputText(data), options: [], scheduleItem: null };
+    return { reply: response.output_text || "OpenAI가 응답했지만 JSON 형식이 아니었어요.", options: [], scheduleItem: null };
   }
 }
 
@@ -257,24 +294,15 @@ async function handleOpenAITranslate(body) {
   const texts = Array.isArray(body.texts) ? body.texts.filter(Boolean).map(String).slice(0, 80) : [];
   if (!texts.length) return {};
   const target = body.target === "en" ? "English" : "Korean";
-  const upstream = await fetch("https://api.openai.com/v1/responses", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-    },
-    body: JSON.stringify({
-      model: openaiModel,
-      input: [
-        { role: "developer", content: `Translate each source string into natural ${target}. Preserve times, ratings, prices, emoji, place names when already official, brand names, and JSON keys. Return only JSON: {"translations":{"source":"translated"}}` },
-        { role: "user", content: JSON.stringify({ target, texts }) },
-      ],
-      text: { format: { type: "json_object" } },
-    }),
+  const response = await openai.responses.create({
+    model: openaiModel,
+    input: [
+      { role: "developer", content: `Translate each source string into natural ${target}. Preserve times, ratings, prices, emoji, place names when already official, brand names, and JSON keys. Return only JSON: {"translations":{"source":"translated"}}` },
+      { role: "user", content: JSON.stringify({ target, texts }) },
+    ],
+    text: { format: { type: "json_object" } },
   });
-  const data = await upstream.json().catch(() => ({}));
-  if (!upstream.ok) throw new Error(data.error?.message || "OpenAI translation failed.");
-  return normalizeTranslationResult(safeJsonFromText(extractOpenAIOutputText(data)), texts);
+  return normalizeTranslationResult(safeJsonFromText(response.output_text || "{}"), texts);
 }
 
 function routeTriplyIntent(message = "", messages = []) {
@@ -385,12 +413,19 @@ function routeTriplyIntent(message = "", messages = []) {
 async function handleChat(req, res) {
   const body = JSON.parse((await readBody(req)) || "{}");
   try {
+    if (provider === "openai") {
+      const result = await handleOpenAI(body);
+      sendJson(res, 200, enrichTriplyResultV2(result, body.message));
+      return;
+    }
+
     const routed = routeTriplyIntent(body.message, body.messages);
     if (routed) {
       sendJson(res, 200, routed);
       return;
     }
-    const result = provider === "openai" ? await handleOpenAI(body) : await handleLmStudio(body);
+
+    const result = await handleLmStudio(body);
     sendJson(res, 200, enrichTriplyResultV2(result, body.message));
   } catch (error) {
     sendJson(res, 503, {
@@ -435,7 +470,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    if (req.url === "/api/chat" && req.method === "POST") {
+    if ((req.url === "/api/chat" || req.url === "/api/ai/planner") && req.method === "POST") {
       await handleChat(req, res);
       return;
     }
