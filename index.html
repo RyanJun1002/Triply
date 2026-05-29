@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Triply | AI 여행 플래너</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside class="desktop-sidebar">
+        <div class="brand">
+          <div class="brand-mark">✦</div>
+          <div>
+            <strong>Triply</strong>
+            <span>AI 여행 플래너</span>
+          </div>
+        </div>
+        <nav class="side-nav" data-nav-surface="desktop">
+          <button data-nav="home">홈</button>
+          <button data-nav="map">지도</button>
+          <button data-nav="planner">AI 플래너</button>
+          <button data-nav="group">그룹 관리</button>
+          <button data-nav="profile">프로필</button>
+        </nav>
+      </aside>
+
+      <main class="main">
+        <header class="desktop-topbar">
+          <div>
+            <p>Triply</p>
+            <h1 id="desktopTitle">어디로 떠나볼까요?</h1>
+          </div>
+          <div class="top-actions">
+            <button id="topNotify">🔔 알림</button>
+            <button class="primary" data-ask="도쿄 3박 4일 여행 계획 짜줘">+ 새 여행</button>
+          </div>
+        </header>
+
+        <section class="view home-view" id="homeView">
+          <section class="home-hero">
+            <div class="home-hero-copy">
+              <span class="hero-kicker">AI Travel OS</span>
+              <h2>여행 계획, 지도, 그룹 합의를 한 번에.</h2>
+              <p>Triply는 한 줄 요청만으로 일정과 동선을 만들고, 친구가 고른 장소까지 바로 지도와 스케줄에 반영해요.</p>
+              <div class="hero-actions">
+                <button class="primary" data-ask="도쿄 3박 4일 맛집과 야경 중심으로 일정 짜줘">AI로 일정 만들기</button>
+                <button data-nav="map">지도에서 동선 보기</button>
+              </div>
+            </div>
+            <div class="home-hero-photo" aria-label="Tokyo night travel photo">
+              <div class="hero-photo-card">
+                <small>오늘의 자동 제안</small>
+                <strong>비 오는 오후에는 실내 전망대와 긴자 맛집 코스로 바꿀게요.</strong>
+              </div>
+            </div>
+          </section>
+
+          <div class="mobile-hero">
+            <p>안녕하세요, 지수님 👋</p>
+            <h1>어디로 떠나볼까요?</h1>
+          </div>
+
+          <form class="search-card" id="searchForm">
+            <span>⌕</span>
+            <input id="searchInput" placeholder="도시, 나라, 장소 검색..." />
+            <button type="button" id="filterButton">☷</button>
+          </form>
+          <div class="quick-tabs">
+            <button class="active" data-ask="도쿄 핫플 추천해줘">✦ AI 추천</button>
+            <button data-ask="도쿄 항공권 찾아줘">✈ 항공권</button>
+            <button data-ask="도쿄 숙소 추천해줘">▣ 숙소</button>
+          </div>
+
+          <div class="stats-row" id="statsRow"></div>
+
+          <section class="section-block">
+            <div class="section-head">
+              <h2>내 여행</h2>
+              <button data-nav="planner">전체 보기 →</button>
+            </div>
+            <div class="trip-grid" id="tripGrid"></div>
+          </section>
+
+          <section class="section-block">
+            <div class="section-head">
+              <h2>✨ AI 추천 핫 플레이스</h2>
+              <button data-ask="도쿄 핫플 추천해줘">AI에게 물어보기 →</button>
+            </div>
+            <div class="hot-grid" id="hotGrid"></div>
+          </section>
+        </section>
+
+        <section class="view planner-view" id="plannerView">
+          <div class="planner-layout">
+            <section class="planner-main">
+              <header class="planner-head">
+                <div>
+                  <p>AI 통합 플래너</p>
+                  <h1>🗼 도쿄 여행</h1>
+                  <span>6월 14일 - 17일 · 3박 4일</span>
+                </div>
+                <button class="location-pill">⌖ 위치 공유 중</button>
+              </header>
+
+              <div class="mode-tabs" id="modeTabs">
+                <button data-mode="chat">AI</button>
+                <button data-mode="schedule">계획</button>
+                <button data-mode="bookings">예약</button>
+              </div>
+
+              <section class="planner-card">
+                <div class="plan-summary">
+                  <div>
+                    <strong id="planTitle">AI 여행 플래너</strong>
+                    <span id="planMeta">질문하면 후보를 보여주고 선택한 장소를 일정에 추가해요.</span>
+                  </div>
+                </div>
+                <div class="ai-briefs" id="aiBriefs"></div>
+                <div class="chat-log" id="chatLog"></div>
+                <div class="choices" id="choices"></div>
+                <div class="day-label" id="dayLabel">DAY 1 · 6월 14일</div>
+                <div class="schedule-list" id="scheduleList"></div>
+              </section>
+
+              <form class="message-bar" id="chatForm">
+                <input id="chatInput" placeholder="예: 핫플 추천해줘" />
+                <button>➤</button>
+              </form>
+            </section>
+
+            <aside class="planner-side">
+              <section class="side-card">
+                <h3 id="settingsTitle">설정</h3>
+                <label class="setting-row" for="profileLanguage">
+                  <span id="languageSettingLabel">언어</span>
+                  <select id="profileLanguage">
+                    <option value="ko">한국어</option>
+                    <option value="en">English</option>
+                  </select>
+                </label>
+              </section>
+              <section class="side-card">
+                <h3>멤버</h3>
+                <div id="memberList"></div>
+              </section>
+              <section class="side-card">
+                <h3>예산</h3>
+                <div id="budgetList"></div>
+              </section>
+            </aside>
+          </div>
+        </section>
+
+        <section class="view map-view" id="mapView">
+          <div class="full-map">
+            <div class="map-toolbar">
+              <div>
+                <p>Live Map</p>
+                <h1>도쿄 실시간 동선</h1>
+              </div>
+              <div class="map-actions">
+                <label>
+                  <span>언어</span>
+                  <select id="mapLanguage">
+                    <option value="ko">한국어</option>
+                    <option value="en">English</option>
+                  </select>
+                </label>
+                <button data-nav="planner">일정 보기</button>
+              </div>
+            </div>
+            <div id="realMap" class="real-map" aria-label="Triply travel map"></div>
+            <div class="map-panel">
+              <strong>오늘의 동선</strong>
+              <div id="mapPins"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="view group-view" id="groupView">
+          <div class="planner-layout">
+            <section class="planner-main">
+              <header class="planner-head">
+                <div>
+                  <p>Group Sync</p>
+                  <h1>여행 그룹</h1>
+                  <span>멤버 취향, 투표, 위치 공유를 한 곳에서 관리해요.</span>
+                </div>
+                <button class="location-pill" id="toggleLocation">⌖ 위치 공유 중</button>
+              </header>
+              <section class="planner-card">
+                <div class="plan-summary">
+                  <div>
+                    <strong>장소 투표</strong>
+                    <span>가장 많이 선택된 후보는 AI가 일정에 자동 반영할 수 있어요.</span>
+                  </div>
+                  <button id="addVoteButton">후보 추가</button>
+                </div>
+                <div class="vote-list" id="voteList"></div>
+              </section>
+            </section>
+            <aside class="planner-side">
+              <section class="side-card">
+                <h3>멤버 상태</h3>
+                <div id="groupMemberList"></div>
+              </section>
+            </aside>
+          </div>
+        </section>
+
+        <section class="view profile-view" id="profileView">
+          <div class="planner-layout">
+            <section class="planner-main">
+              <header class="planner-head">
+                <div>
+                  <p>Profile</p>
+                  <h1>김지수</h1>
+                  <span>Triply Pro · 미식과 야경을 좋아하는 여행자</span>
+                </div>
+                <button class="location-pill" id="resetDemo">데이터 초기화</button>
+              </header>
+              <section class="planner-card">
+                <div class="profile-grid">
+                  <article><span>완료한 여행</span><strong>12</strong></article>
+                  <article><span>저장한 장소</span><strong id="savedCount">0</strong></article>
+                  <article><span>AI 절약 시간</span><strong>18h</strong></article>
+                </div>
+              </section>
+            </section>
+            <aside class="planner-side">
+              <section class="side-card">
+                <h3>선호도</h3>
+                <label class="pref-row">맛집 <input id="prefFood" type="range" min="0" max="100" value="82" /></label>
+                <label class="pref-row">관광 <input id="prefSpot" type="range" min="0" max="100" value="70" /></label>
+                <label class="pref-row">휴식 <input id="prefRest" type="range" min="0" max="100" value="55" /></label>
+              </section>
+            </aside>
+          </div>
+        </section>
+      </main>
+
+      <nav class="bottom-nav" data-nav-surface="mobile">
+        <button data-nav="home" aria-label="홈">
+          <svg viewBox="0 0 64 64"><path d="M12 30 32 12l20 18" /><path d="M18 27v25h28V27" /><path d="M28 52V38h8v14" /></svg>
+        </button>
+        <button data-nav="map" aria-label="지도">
+          <svg viewBox="0 0 64 64"><path d="M12 18 25 12l14 6 13-6v34l-13 6-14-6-13 6V18Z" /><path d="M25 12v34M39 18v34" /></svg>
+        </button>
+        <button data-nav="planner" aria-label="AI 플래너">
+          <svg viewBox="0 0 64 64"><path d="M32 8v48M8 32h48" /><path d="M18 18l28 28M46 18 18 46" /></svg>
+        </button>
+        <button data-nav="group" aria-label="그룹">
+          <svg viewBox="0 0 64 64"><path d="M32 31a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z" /><path d="M16 56c0-12 6-20 16-20s16 8 16 20H16Z" /><path d="M16 30a8 8 0 1 1 5-14" /><path d="M8 48c0-9 4-15 12-17" /><path d="M48 30a8 8 0 1 0-5-14" /><path d="M56 48c0-9-4-15-12-17" /></svg>
+        </button>
+        <button data-nav="profile" aria-label="프로필">
+          <svg viewBox="0 0 64 64"><path d="M32 30a11 11 0 1 0 0-22 11 11 0 0 0 0 22Z" /><path d="M14 56c0-13 7-21 18-21s18 8 18 21H14Z" /></svg>
+        </button>
+      </nav>
+    </div>
+
+    <div class="toast" id="toast"></div>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
